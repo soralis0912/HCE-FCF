@@ -8,18 +8,21 @@
 
     <TextView
         android:id="@+id/textViewNoticeUnUnlocked"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:padding="4dp"
         android:text="@string/ununlocked_notice"
+        android:textAlignment="center"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
     <EditText
         android:id="@+id/editTextIDm"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="32dp"
+        android:layout_marginTop="16dp"
         android:autofillHints="@string/default_idm"
         android:digits="0123456789ABCDEFabcdef"
         android:ems="10"
@@ -28,15 +31,17 @@
         android:maxLength="16"
         android:minHeight="48dp"
         android:text="@string/default_idm"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintStart_toEndOf="@+id/textViewIDm"
+        app:layout_constraintTop_toBottomOf="@+id/textViewNoticeUnUnlocked" />
 
     <EditText
         android:id="@+id/editTextSys"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="32dp"
+        android:layout_marginTop="12dp"
         android:autofillHints="@string/default_sys"
         android:digits="0123456789ABCDEFabcdef,; "
         android:ems="14"
@@ -46,35 +51,37 @@
         android:minHeight="48dp"
         android:text="@string/default_sys"
         android:maxLines="1"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintStart_toEndOf="@+id/textViewSys"
         app:layout_constraintTop_toBottomOf="@+id/editTextIDm" />
 
     <TextView
         android:id="@+id/textViewIDm"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="50dp"
+        android:layout_marginStart="16dp"
+        android:textStyle="bold"
         android:text="@string/idm"
-        app:layout_constraintEnd_toStartOf="@+id/editTextIDm"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintBaseline_toBaselineOf="@+id/editTextIDm"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <TextView
         android:id="@+id/textViewSys"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="50dp"
+        android:layout_marginStart="16dp"
+        android:textStyle="bold"
         android:text="@string/system_code"
-        app:layout_constraintEnd_toStartOf="@+id/editTextSys"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/editTextIDm" />
+        app:layout_constraintBaseline_toBaselineOf="@+id/editTextSys"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <Button
         android:id="@+id/button_update"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="32dp"
+        android:layout_marginTop="16dp"
         android:text="@string/update"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -110,15 +117,25 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/button_read" />
 
+    <Button
+        android:id="@+id/button_select_dump"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/select_dump"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/button_show_blocks" />
+
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginTop="300dp"
+        android:layout_marginTop="16dp"
         android:isScrollContainer="false"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/button_show_blocks">
+        app:layout_constraintTop_toBottomOf="@+id/button_select_dump">
 
         <TableLayout
             android:id="@+id/tableLayoutCard"

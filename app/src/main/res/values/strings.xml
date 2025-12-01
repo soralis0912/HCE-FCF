@@ -16,8 +16,11 @@
     <string name="read_failed">Failed to read card</string>
     <string name="card_from_read">Read card</string>
     <string name="show_blocks">SHOW BLOCKS</string>
+    <string name="select_dump">SELECT DUMP</string>
     <string name="no_dump">No dump found</string>
     <string name="blocks_dialog_title">Saved Blocks</string>
+    <string name="select_dump_title">Choose dump</string>
+    <string name="selected_dump_applied">Selected dump applied</string>
     <string name="card_deleted">Card deleted</string>
     <string name="card_delete_description">Delete Card</string>
     <string name="error_invalid">Error. Invalid</string>

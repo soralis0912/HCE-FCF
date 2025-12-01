@@ -17,7 +17,9 @@ import java.io.File
 import org.soralis.hce_fcf.controller.FelicaReaderManager
 import org.soralis.hce_fcf.controller.HceController
 import org.soralis.hce_fcf.data.CardsRepository
+import org.soralis.hce_fcf.data.DumpRepository
 import org.soralis.hce_fcf.model.Card
+import org.soralis.hce_fcf.model.CardDump
 import org.soralis.hce_fcf.ui.CardTableRenderer
 
 class MainActivity : AppCompatActivity() {
@@ -32,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tableLayoutCard: TableLayout
 
     private lateinit var cardsRepo: CardsRepository
+    private lateinit var dumpRepo: DumpRepository
     private lateinit var cardRenderer: CardTableRenderer
 
     private val jsonPath = "cards.json"
@@ -142,9 +145,12 @@ class MainActivity : AppCompatActivity() {
         btnShowBlocks.setOnClickListener {
             showLastDumpBlocks()
         }
+        val btnSelectDump = findViewById<Button>(R.id.button_select_dump)
+        btnSelectDump.setOnClickListener { showDumpPicker() }
 
         jsonFile = File(filesDir, jsonPath)
         cardsRepo = CardsRepository(jsonFile)
+        dumpRepo = DumpRepository(this)
         cardRenderer = CardTableRenderer(
             context = this,
             tableLayout = tableLayoutCard,
@@ -231,6 +237,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleCardDump(dump: org.soralis.hce_fcf.model.CardDump) {
+        dumpRepo.add(dump, getString(R.string.card_from_read))
         CardConfigStore.saveCardDump(this, dump)
         val systemCodes = dump.systems.map { it.systemCode }
         val normalizedIdm = CardConfigStore.normalizeIdm(dump.idm) ?: dump.idm
@@ -346,5 +353,35 @@ class MainActivity : AppCompatActivity() {
             .setMessage(builder.toString())
             .setPositiveButton(android.R.string.ok, null)
             .show()
+    }
+
+    private fun showDumpPicker() {
+        val dumps = dumpRepo.load()
+        if (dumps.isEmpty()) {
+            Toast.makeText(this, getString(R.string.no_dump), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = dumps.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.select_dump_title))
+            .setItems(names) { _, which ->
+                val selected = dumps[which]
+                applyDump(selected.dump)
+                CardConfigStore.saveActiveDumpName(this, selected.name)
+                Toast.makeText(this, getString(R.string.selected_dump_applied), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun applyDump(dump: CardDump) {
+        CardConfigStore.saveCardDump(this, dump)
+        val systemCodes = dump.systems.map { it.systemCode }
+        val normalizedIdm = CardConfigStore.normalizeIdm(dump.idm) ?: dump.idm
+        CardConfigStore.saveActiveCard(this, ActiveCard(normalizedIdm, systemCodes))
+        editTextIDm.setText(normalizedIdm)
+        editTextSys.setText(systemCodes.joinToString(","))
+        hceController.setIdm(normalizedIdm)
+        hceController.registerSystemCodes(systemCodes)
     }
 }

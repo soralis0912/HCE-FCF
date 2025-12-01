@@ -11,6 +11,7 @@ object CardConfigStore {
     private const val PREF_NAME = "active_card"
     private const val KEY_IDM = "idm"
     private const val KEY_SYSTEM_CODES = "system_codes"
+    private const val KEY_ACTIVE_DUMP_NAME = "active_dump_name"
     private const val DUMP_FILE = "card_dump.json"
 
     private val idmPattern = Regex("^[0-9A-F]{16}$")
@@ -55,6 +56,17 @@ object CardConfigStore {
             return null
         }
         return ActiveCard(idm, systemCodes)
+    }
+
+    fun saveActiveDumpName(context: Context, name: String) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_ACTIVE_DUMP_NAME, name)
+            .apply()
+    }
+
+    fun loadActiveDumpName(context: Context): String? {
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_DUMP_NAME, null)
     }
 
     fun saveCardDump(context: Context, dump: CardDump) {
