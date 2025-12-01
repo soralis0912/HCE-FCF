@@ -1,4 +1,4 @@
-package tech.oliet.generalfelicasimulator
+package org.soralis.hce_fcf
 
 class ByteTool {
     companion object {

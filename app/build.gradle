@@ -7,7 +7,7 @@ android {
     compileSdk 33
 
     defaultConfig {
-        applicationId "tech.oliet.generalfelicasimulator"
+        applicationId "org.soralis.hce_fcf"
         minSdk 24
         targetSdk 33
         versionCode 5
@@ -29,7 +29,7 @@ android {
     kotlinOptions {
         jvmTarget = '1.8'
     }
-    namespace 'tech.oliet.generalfelicasimulator'
+    namespace 'org.soralis.hce_fcf'
     buildToolsVersion '33.0.1'
 }
 

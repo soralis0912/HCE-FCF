@@ -1,10 +1,10 @@
-package tech.oliet.generalfelicasimulator
+package org.soralis.hce_fcf
 
 import android.nfc.cardemulation.HostNfcFService
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
-import tech.oliet.generalfelicasimulator.ByteTool.Companion.b
+import org.soralis.hce_fcf.ByteTool.Companion.b
 
 const val PACKET_LENGTH_POS = 0
 const val PACKET_LENGTH_SIZE = 1

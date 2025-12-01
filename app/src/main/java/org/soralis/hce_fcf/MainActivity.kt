@@ -1,4 +1,4 @@
-package tech.oliet.generalfelicasimulator
+package org.soralis.hce_fcf
 
 import android.Manifest
 import android.app.AlertDialog
@@ -172,8 +172,8 @@ class MainActivity : AppCompatActivity() {
 
         nfcFCardEmulation = NfcFCardEmulation.getInstance(nfcAdapter)
         myComponentName = ComponentName(
-            "tech.oliet.generalfelicasimulator",
-            "tech.oliet.generalfelicasimulator.HCEFService"
+            "org.soralis.hce_fcf",
+            "org.soralis.hce_fcf.HCEFService"
         )
     }
 
