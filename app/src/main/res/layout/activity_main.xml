@@ -34,17 +34,18 @@
 
     <EditText
         android:id="@+id/editTextSys"
-        android:layout_width="60sp"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="32dp"
         android:autofillHints="@string/default_sys"
-        android:digits="0123456789ABCDEFabcdef"
-        android:ems="10"
-        android:hint="@string/sys"
+        android:digits="0123456789ABCDEFabcdef,; "
+        android:ems="14"
+        android:hint="@string/sys_hint"
         android:inputType="textCapCharacters"
-        android:maxLength="4"
+        android:maxLength="64"
         android:minHeight="48dp"
         android:text="@string/default_sys"
+        android:maxLines="1"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/editTextIDm" />
@@ -89,6 +90,16 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/button_update" />
 
+    <Button
+        android:id="@+id/button_read"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/read_card"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/button_save" />
+
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -97,7 +108,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/button_save">
+        app:layout_constraintTop_toBottomOf="@+id/button_read">
 
         <TableLayout
             android:id="@+id/tableLayoutCard"

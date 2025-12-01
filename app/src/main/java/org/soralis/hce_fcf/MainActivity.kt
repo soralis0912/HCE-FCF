@@ -21,7 +21,6 @@ import com.google.gson.reflect.TypeToken
 import java.io.File
 import java.io.IOException
 
-
 internal data class Card(val name: String, val idm: String, val sys: String)
 
 
@@ -64,14 +63,28 @@ class MainActivity : AppCompatActivity() {
 
         val btnUpdate = findViewById<Button>(R.id.button_update)
         btnUpdate.setOnClickListener {
-            val idm = editTextIDm.text.toString()
-            val sys = editTextSys.text.toString()
+            val idmInput = editTextIDm.text.toString()
+            val sysInput = editTextSys.text.toString()
 
-            val resultIdm = setIDm(idm)
-            val resultSys = setSys(sys)
+            val normalizedIdm = CardConfigStore.normalizeIdm(idmInput)
+            val systemCodes = CardConfigStore.parseSystemCodes(sysInput)
+
+            val resultIdm = normalizedIdm?.let { setIDm(it) } ?: false
+            val resultSys = registerSystemCodes(systemCodes)
 
             if (resultIdm && resultSys) {
-                Toast.makeText(applicationContext, "Updated: $idm $sys", Toast.LENGTH_LONG).show()
+                CardConfigStore.saveActiveCard(
+                    this,
+                    ActiveCard(normalizedIdm!!, systemCodes)
+                )
+                val sysText = systemCodes.joinToString(",")
+                editTextIDm.setText(normalizedIdm)
+                editTextSys.setText(sysText)
+                Toast.makeText(
+                    applicationContext,
+                    "Updated: $normalizedIdm $sysText",
+                    Toast.LENGTH_LONG
+                ).show()
             }
             if (!resultIdm) {
                 Toast.makeText(
@@ -104,11 +117,28 @@ class MainActivity : AppCompatActivity() {
                 .setMessage("input card name")
                 .setView(editTextName)
                 .setPositiveButton("OK") { _, _ ->
-                    addCard(Card(editTextName.text.toString(), idm, sys))
+                    val normalizedIdm = CardConfigStore.normalizeIdm(idm)
+                    val systemCodes = CardConfigStore.parseSystemCodes(sys)
+                    if (normalizedIdm == null || systemCodes.isEmpty()) {
+                        Toast.makeText(
+                            applicationContext,
+                            getString(R.string.error_invalid),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        return@setPositiveButton
+                    }
+                    val sysText = systemCodes.joinToString(",")
+                    addCard(Card(editTextName.text.toString(), normalizedIdm, sysText))
                 }
                 .setNegativeButton("cancel") { _, _ -> }
                 .setCancelable(false)
                 .show()
+        }
+
+        val btnRead = findViewById<Button>(R.id.button_read)
+        btnRead.setOnClickListener {
+            enableReaderMode()
+            Toast.makeText(this, getString(R.string.reading_card), Toast.LENGTH_SHORT).show()
         }
 
         jsonFile = File(filesDir, jsonPath)
@@ -177,6 +207,50 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun enableReaderMode() {
+        val flags = NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
+        nfcAdapter?.enableReaderMode(this, this::onTagDiscovered, flags, null)
+    }
+
+    private fun disableReaderMode() {
+        nfcAdapter?.disableReaderMode(this)
+    }
+
+    private fun onTagDiscovered(tag: android.nfc.Tag?) {
+        if (tag == null) return
+        runCatching {
+            FelicaReader(tag).readCard()
+        }.onSuccess { dump ->
+            CardConfigStore.saveCardDump(this, dump)
+            val systemCodes = dump.systems.map { it.systemCode }
+            val normalizedIdm = CardConfigStore.normalizeIdm(dump.idm) ?: dump.idm
+            CardConfigStore.saveActiveCard(this, ActiveCard(normalizedIdm, systemCodes))
+            runOnUiThread {
+                editTextIDm.setText(normalizedIdm)
+                editTextSys.setText(systemCodes.joinToString(","))
+                setIDm(normalizedIdm)
+                registerSystemCodes(systemCodes)
+                addCard(Card(getString(R.string.card_from_read), normalizedIdm, systemCodes.joinToString(",")))
+                Toast.makeText(
+                    this,
+                    getString(R.string.read_success, normalizedIdm, systemCodes.joinToString(",")),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }.onFailure { e ->
+            Log.e("FCFEmulator", "Failed to read card", e)
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    getString(R.string.read_failed),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }.also {
+            runOnUiThread { disableReaderMode() }
+        }
+    }
+
     private fun setIDm(idm: String): Boolean {
         nfcFCardEmulation?.disableService(this)
         val resultIdm = nfcFCardEmulation?.setNfcid2ForService(myComponentName, idm)
@@ -184,9 +258,11 @@ class MainActivity : AppCompatActivity() {
         return resultIdm == true
     }
 
-    private fun setSys(sys: String): Boolean {
+    private fun registerSystemCodes(systemCodes: List<String>): Boolean {
+        if (systemCodes.isEmpty()) return false
         nfcFCardEmulation?.disableService(this)
-        val resultSys = nfcFCardEmulation?.registerSystemCodeForService(myComponentName, sys)
+        val resultSys =
+            nfcFCardEmulation?.registerSystemCodeForService(myComponentName, systemCodes.first())
         nfcFCardEmulation?.enableService(this, myComponentName)
         return resultSys == true
     }
@@ -271,14 +347,22 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
 
+        val activeCard = CardConfigStore.loadActiveCard(this)
+        activeCard?.let {
+            editTextIDm.setText(it.idm)
+            editTextSys.setText(it.systemCodes.joinToString(","))
+            setIDm(it.idm)
+        }
+
         val orgSys = nfcFCardEmulation?.getSystemCodeForService(myComponentName)
 
-        if (setSys("1234")) {
+        if (registerSystemCodes(listOf("1234"))) {
             findViewById<TextView>(R.id.textViewNoticeUnUnlocked).visibility = View.INVISIBLE
         }
 
-        if (orgSys != null) {
-            setSys(orgSys)
+        when {
+            !orgSys.isNullOrEmpty() -> registerSystemCodes(listOf(orgSys))
+            activeCard != null -> registerSystemCodes(activeCard.systemCodes)
         }
 
         nfcFCardEmulation?.enableService(this, myComponentName)
@@ -307,5 +391,9 @@ class MainActivity : AppCompatActivity() {
 
         editTextIDm.setText(idm)
         editTextSys.setText(sys)
+    }
+
+    private fun ByteArray.toHexString(): String {
+        return joinToString("") { "%02X".format(it) }
     }
 }

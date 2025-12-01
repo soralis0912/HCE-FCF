@@ -6,9 +6,15 @@
     <string name="default_sys">4000</string>
     <string name="idm">IDm</string>
     <string name="sys">Sys</string>
+    <string name="sys_hint">Sys (comma separated)</string>
     <string name="system_code">System Code</string>
     <string name="update">UPDATE</string>
     <string name="save">SAVE</string>
+    <string name="read_card">READ FROM CARD</string>
+    <string name="reading_card">Hold card to the back of the device</string>
+    <string name="read_success">Read: %1$s [%2$s]</string>
+    <string name="read_failed">Failed to read card</string>
+    <string name="card_from_read">Read card</string>
     <string name="card_delete_description">Delete Card</string>
     <string name="error_invalid">Error. Invalid</string>
     <string name="untitled">"Untitled</string>

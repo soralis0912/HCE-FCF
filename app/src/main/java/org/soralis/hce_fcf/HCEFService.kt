@@ -5,6 +5,9 @@ import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
 import org.soralis.hce_fcf.ByteTool.Companion.b
+import org.soralis.hce_fcf.CardConfigStore.loadCardDump
+import org.soralis.hce_fcf.hexToBytes
+import org.soralis.hce_fcf.toHexString
 
 const val PACKET_LENGTH_POS = 0
 const val PACKET_LENGTH_SIZE = 1
@@ -81,8 +84,7 @@ class HCEFService : HostNfcFService() {
 
         return when (commandPacket[COMMAND_TYPE_POS]) {
             CMD_POLLING -> ByteArray(0) //stub
-//            CMD_READ_WITHOUT_ENCRYPTION -> readWithoutEncryption(commandPacket) //stub
-            CMD_READ_WITHOUT_ENCRYPTION -> requestSystemCode(commandPacket) //stub
+            CMD_READ_WITHOUT_ENCRYPTION -> readWithoutEncryption(commandPacket)
             CMD_REQUEST_SYSTEM_CODE -> requestSystemCode(commandPacket)
             else -> ByteArray(0) //該当コマンドなし
         }
@@ -99,92 +101,78 @@ class HCEFService : HostNfcFService() {
     private fun readWithoutEncryption(commandPacket: ByteArray): ByteArray {
         Log.d("HCEFService(NFC-F)", "ReadWithoutEncryption")
         Log.d("HCEFService(NFC-F)", commandPacket.toHex())
-        //response
-        val len =
-            PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE + STATUS_FLAG1_SIZE + STATUS_FLAG2_SIZE + BLOCK_NUM_SIZE + BLOCK_SIZE
-        val headLen =
-            PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE + STATUS_FLAG1_SIZE + STATUS_FLAG2_SIZE
-        var responsePacket: ByteArray? = ByteArray(len)
-        responsePacket!![PACKET_LENGTH_POS] = len.toByte()
-        responsePacket[COMMAND_TYPE_POS] = RES_READ_WITHOUT_ENCRYPTION
-        responsePacket[headLen - 2] = STATUS_FLAG1_SUCCESS
-        responsePacket[headLen - 1] = STATUS_FLAG2_SUCCESS
-        responsePacket[headLen] = ONE_BLOCK.toByte()
+        val dump = loadCardDump(this) ?: return ByteArray(0)
 
-        //IDmをセット
-        responsePacket = setIDmToPacket(responsePacket, getIDm(commandPacket))
-
-        //analyze
         val serviceNum = commandPacket[10].toInt() and 0xFF
         if (serviceNum != 1) {
-            responsePacket[len - 2] = STATUS_FLAG1_FAILED
-            responsePacket[len - 1] = STATUS_FLAG2_SERVICE_NUM_ERROR
-            Log.d("HCEFService(NFC-F)", "SERVICE_NUM_ERROR")
-            return responsePacket //ERROR RES
+            return buildReadError(commandPacket, STATUS_FLAG2_SERVICE_NUM_ERROR)
         }
-        val serviceCode =
+        val serviceCodeLe =
             commandPacket[11].toInt() and 0xFF or (commandPacket[12].toInt() and 0xFF shl 8)
-        Log.d("HCEFService(NFC-F)", String.format("Service code : %04X,", serviceCode))
-        if (serviceCode != SERVICE_CODE_READ_ONLY) {
-            responsePacket[len - 2] = STATUS_FLAG1_FELICA_LITE_ERROR
-            responsePacket[len - 1] = STATUS_FLAG2_SERVICE_CODE
-            Log.d("HCEFService(NFC-F)", "STATUS_FLAG2_SERVICE_CODE")
-            return responsePacket //ERROR RES
-        }
+        val serviceCodeHex = String.format("%04X", serviceCodeLe)
+
         val blockNum = commandPacket[13].toInt() and 0xFF
-        if (blockNum != 1) {
-            responsePacket[len - 2] = STATUS_FLAG1_FAILED
-            responsePacket[len - 1] = STATUS_FLAG2_BLOCK_NUM_ERROR
-            Log.d("HCEFService(NFC-F)", "BLOCK_NUM_ERROR")
-            return responsePacket //ERROR RES
+        if (blockNum < 1) {
+            return buildReadError(commandPacket, STATUS_FLAG2_BLOCK_NUM_ERROR)
         }
-        val blockAddress: Int
-        when (commandPacket[14].toInt() and 0xFF) {
-            0x80 -> {
-                //1byte
-                blockAddress = commandPacket[15].toInt() and 0xFF
-            }
 
-            0x00 -> {
-                //2byte
-                blockAddress =
-                    commandPacket[15].toInt() and 0xFF or (commandPacket[16].toInt() and 0xFF shl 8)
+        var offset = 14
+        val requestedBlocks = mutableListOf<Int>()
+        repeat(blockNum) {
+            if (offset + 1 >= commandPacket.size) return@repeat
+            val flag = commandPacket[offset].toInt() and 0xFF
+            val block = commandPacket[offset + 1].toInt() and 0xFF
+            if (flag != 0x80) {
+                return buildReadError(commandPacket, STATUS_FLAG2_ACCESS_MODE)
             }
+            requestedBlocks += block
+            offset += 2
+        }
 
-            else -> {
-                responsePacket[len - 2] = STATUS_FLAG1_FAILED
-                responsePacket[len - 1] = STATUS_FLAG2_ACCESS_MODE
-                Log.d("HCEFService(NFC-F)", "SERVICE_NUM_ERROR")
-                return responsePacket //ERROR RES
-            }
+        val service = dump.systems.firstNotNullOfOrNull { system ->
+            system.services.firstOrNull { it.serviceCode.equals(serviceCodeHex, ignoreCase = true) }
+        } ?: return buildReadError(commandPacket, STATUS_FLAG2_SERVICE_CODE)
+
+        val blocks = requestedBlocks.mapNotNull { blockNumber ->
+            service.blocks.firstOrNull { it.blockNumber == blockNumber }
         }
-        Log.d("HCEFService(NFC-F)", String.format("Block Address : %04X,", blockAddress))
-        val data = byteArrayOf(
-            0x00,
-            0x01,
-            0x02,
-            0x03,
-            0x04,
-            0x05,
-            0x06,
-            0x07,
-            0x08,
-            0x09,
-            0x0A,
-            0x0B,
-            0x0C,
-            0x0D,
-            0x0E,
-            0x0F
-        )
-        System.arraycopy(data, 0, responsePacket, headLen + BLOCK_NUM_SIZE, BLOCK_SIZE)
-        var debug = ""
-        for (i in responsePacket.indices) {
-            debug += String.format("%02X,", responsePacket[i])
+        if (blocks.size != requestedBlocks.size) {
+            return buildReadError(commandPacket, STATUS_FLAG2_BLOCK_NUM_ERROR)
         }
-        Log.d("HCEFService(NFC-F)", debug)
-        Log.d("HCEFService(NFC-F)", "SUCCESS")
+
+        val len = PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE + STATUS_FLAG1_SIZE + STATUS_FLAG2_SIZE + BLOCK_NUM_SIZE + (BLOCK_SIZE * blocks.size)
+        val responsePacket = ByteArray(len)
+        responsePacket[PACKET_LENGTH_POS] = len.toByte()
+        responsePacket[COMMAND_TYPE_POS] = RES_READ_WITHOUT_ENCRYPTION
+        responsePacket[PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE] = STATUS_FLAG1_SUCCESS
+        responsePacket[PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE + STATUS_FLAG1_SIZE] =
+            STATUS_FLAG2_SUCCESS
+        responsePacket[PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE + STATUS_FLAG1_SIZE + STATUS_FLAG2_SIZE] =
+            blocks.size.toByte()
+
+        setIDmToPacket(responsePacket, hexToBytes(dump.idm))
+
+        var dataOffset =
+            PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE + STATUS_FLAG1_SIZE + STATUS_FLAG2_SIZE + BLOCK_NUM_SIZE
+        blocks.forEach { blockDump ->
+            val blockBytes = hexToBytes(blockDump.dataHex)
+            System.arraycopy(blockBytes, 0, responsePacket, dataOffset, minOf(BLOCK_SIZE, blockBytes.size))
+            dataOffset += BLOCK_SIZE
+        }
+        Log.d("HCEFService(NFC-F)", responsePacket.toHexString())
         return responsePacket
+    }
+
+    private fun buildReadError(commandPacket: ByteArray, statusFlag2: Byte): ByteArray {
+        val len =
+            PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE + STATUS_FLAG1_SIZE + STATUS_FLAG2_SIZE
+        val response = ByteArray(len)
+        response[PACKET_LENGTH_POS] = len.toByte()
+        response[COMMAND_TYPE_POS] = RES_READ_WITHOUT_ENCRYPTION
+        response[PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE] = STATUS_FLAG1_FAILED
+        response[PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE + STATUS_FLAG1_SIZE] = statusFlag2
+        setIDmToPacket(response, getIDm(commandPacket))
+        return response
     }
 
     /*
@@ -194,7 +182,7 @@ class HCEFService : HostNfcFService() {
         Log.d("HCEFService(NFC-F)", "RequestSystemCode")
         Log.d("HCEFService(NFC-F)", commandPacket.toHex())
         //response
-        val systemCodes = arrayOf(byteArrayOf(b(0x8a), b(0xc3)), byteArrayOf(b(0xfe), b(0x00)))
+        val systemCodes = loadSystemCodeBytes()
         val len =
             PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE + SYSTEM_CODE_NUM_SIZE + (SYSTEM_CODE_SIZE * systemCodes.size)
         val headLen = PACKET_LENGTH_SIZE + RESPONSE_SIZE + IDM_SIZE
@@ -224,6 +212,25 @@ class HCEFService : HostNfcFService() {
         Log.d("HCEFService(NFC-F)", debug)
         Log.d("HCEFService(NFC-F)", "SUCCESS")
         return responsePacket
+    }
+
+    private fun loadSystemCodeBytes(): List<ByteArray> {
+        val dumpCodes = loadCardDump(this)?.systems?.mapNotNull { system ->
+            CardConfigStore.systemCodeToBytes(system.systemCode)
+        } ?: emptyList()
+        if (dumpCodes.isNotEmpty()) return dumpCodes
+
+        val storedCodes =
+            CardConfigStore.loadActiveCard(this)?.systemCodes?.mapNotNull { systemCode ->
+                CardConfigStore.systemCodeToBytes(systemCode)
+            } ?: emptyList()
+
+        if (storedCodes.isNotEmpty()) return storedCodes
+
+        val defaultCode = CardConfigStore.systemCodeToBytes(getString(R.string.default_sys))
+        if (defaultCode != null) return listOf(defaultCode)
+
+        return listOf(byteArrayOf(b(0x40), b(0x00)))
     }
 
 
