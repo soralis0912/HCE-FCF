@@ -117,7 +117,7 @@ class MainActivity : AppCompatActivity() {
         drawCards()
 
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION_NFCF)) {
-            Log.e("GeneralFelicaSimulator", "HCE-F is not supported")
+            Log.e("FCFEmulator", "HCE-F is not supported")
             AlertDialog.Builder(this)
                 .setTitle("Error").setMessage("HCE-F is not supported").setCancelable(false).show()
             btnUpdate.isEnabled = false
@@ -164,7 +164,7 @@ class MainActivity : AppCompatActivity() {
 
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
         if (nfcAdapter?.isEnabled != true) {
-            Log.e("GeneralFelicaSimulator", "NFC is off")
+            Log.e("FCFEmulator", "NFC is off")
             AlertDialog.Builder(this)
                 .setTitle("Error").setMessage("NFC is off").setCancelable(false).show()
             return

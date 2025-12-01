@@ -1,4 +1,4 @@
-# GeneralFelicaSimulator
+# FCF emulator
 
 Generally simulate IDm and System code as FeliCa.
 

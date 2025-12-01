@@ -6,5 +6,6 @@ dependencyResolutionManagement {
         jcenter() // Warning: this repository is going to shut down soon
     }
 }
-rootProject.name = "GeneralFelicaSimulator"
-include ':app'
+
+rootProject.name = "FCF emulator"
+include(":app")
