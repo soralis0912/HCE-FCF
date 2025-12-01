@@ -15,6 +15,9 @@
     <string name="read_success">Read: %1$s [%2$s]</string>
     <string name="read_failed">Failed to read card</string>
     <string name="card_from_read">Read card</string>
+    <string name="show_blocks">SHOW BLOCKS</string>
+    <string name="no_dump">No dump found</string>
+    <string name="blocks_dialog_title">Saved Blocks</string>
     <string name="card_delete_description">Delete Card</string>
     <string name="error_invalid">Error. Invalid</string>
     <string name="untitled">"Untitled</string>

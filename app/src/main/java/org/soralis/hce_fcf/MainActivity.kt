@@ -141,6 +141,11 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, getString(R.string.reading_card), Toast.LENGTH_SHORT).show()
         }
 
+        val btnShowBlocks = findViewById<Button>(R.id.button_show_blocks)
+        btnShowBlocks.setOnClickListener {
+            showLastDumpBlocks()
+        }
+
         jsonFile = File(filesDir, jsonPath)
 
         loadCards()
@@ -395,5 +400,29 @@ class MainActivity : AppCompatActivity() {
 
     private fun ByteArray.toHexString(): String {
         return joinToString("") { "%02X".format(it) }
+    }
+
+    private fun showLastDumpBlocks() {
+        val dump = CardConfigStore.loadCardDump(this)
+        if (dump == null) {
+            Toast.makeText(this, getString(R.string.no_dump), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val builder = StringBuilder()
+        dump.systems.forEach { system ->
+            builder.append("[SYS ").append(system.systemCode).append("]").append("\n")
+            system.services.forEach { service ->
+                builder.append("  SVC ").append(service.serviceCode).append("\n")
+                service.blocks.forEach { block ->
+                    builder.append("    B").append(block.blockNumber).append(": ")
+                        .append(block.dataHex).append("\n")
+                }
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.blocks_dialog_title))
+            .setMessage(builder.toString())
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 }
