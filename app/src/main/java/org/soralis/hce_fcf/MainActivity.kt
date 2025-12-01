@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.DialogInterface
 import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
-import android.nfc.cardemulation.NfcFCardEmulation
 import android.os.Bundle
 import android.util.Log
 import android.view.View
@@ -15,15 +14,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import java.io.File
+import org.soralis.hce_fcf.controller.FelicaReaderManager
+import org.soralis.hce_fcf.controller.HceController
 import org.soralis.hce_fcf.data.CardsRepository
-import org.soralis.hce_fcf.data.FelicaReader
 import org.soralis.hce_fcf.model.Card
 import org.soralis.hce_fcf.ui.CardTableRenderer
 
 class MainActivity : AppCompatActivity() {
     private var nfcAdapter: NfcAdapter? = null
-    private var nfcFCardEmulation: NfcFCardEmulation? = null
-    private var myComponentName: ComponentName? = null
+    private lateinit var hceController: HceController
+    private lateinit var readerManager: FelicaReaderManager
+    private lateinit var myComponentName: ComponentName
 
     private lateinit var editTextIDm: EditText
     private lateinit var editTextSys: EditText
@@ -65,8 +66,8 @@ class MainActivity : AppCompatActivity() {
             val normalizedIdm = CardConfigStore.normalizeIdm(idmInput)
             val systemCodes = CardConfigStore.parseSystemCodes(sysInput)
 
-            val resultIdm = normalizedIdm?.let { setIDm(it) } ?: false
-            val resultSys = registerSystemCodes(systemCodes)
+            val resultIdm = normalizedIdm?.let { hceController.setIdm(it) } ?: false
+            val resultSys = hceController.registerSystemCodes(systemCodes)
 
             if (resultIdm && resultSys) {
                 CardConfigStore.saveActiveCard(
@@ -133,7 +134,7 @@ class MainActivity : AppCompatActivity() {
 
         val btnRead = findViewById<Button>(R.id.button_read)
         btnRead.setOnClickListener {
-            enableReaderMode()
+            readerManager.enable(this)
             Toast.makeText(this, getString(R.string.reading_card), Toast.LENGTH_SHORT).show()
         }
 
@@ -216,72 +217,53 @@ class MainActivity : AppCompatActivity() {
                 .setTitle("Error").setMessage("NFC is off").setCancelable(false).show()
             return
         }
-
-        nfcFCardEmulation = NfcFCardEmulation.getInstance(nfcAdapter)
         myComponentName = ComponentName(
             "org.soralis.hce_fcf",
             "org.soralis.hce_fcf.HCEFService"
         )
-    }
-
-    private fun enableReaderMode() {
-        val flags = NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
-        nfcAdapter?.enableReaderMode(this, this::onTagDiscovered, flags, null)
-    }
-
-    private fun disableReaderMode() {
-        nfcAdapter?.disableReaderMode(this)
-    }
-
-    private fun onTagDiscovered(tag: android.nfc.Tag?) {
-        if (tag == null) return
-        runCatching {
-            FelicaReader(tag).readCard()
-        }.onSuccess { dump ->
-            CardConfigStore.saveCardDump(this, dump)
-            val systemCodes = dump.systems.map { it.systemCode }
-            val normalizedIdm = CardConfigStore.normalizeIdm(dump.idm) ?: dump.idm
-            CardConfigStore.saveActiveCard(this, ActiveCard(normalizedIdm, systemCodes))
-            runOnUiThread {
-                editTextIDm.setText(normalizedIdm)
-                editTextSys.setText(systemCodes.joinToString(","))
-                setIDm(normalizedIdm)
-                registerSystemCodes(systemCodes)
-                addCard(Card(getString(R.string.card_from_read), normalizedIdm, systemCodes.joinToString(",")))
-                Toast.makeText(
-                    this,
-                    getString(R.string.read_success, normalizedIdm, systemCodes.joinToString(",")),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }.onFailure { e ->
-            Log.e("FCFEmulator", "Failed to read card", e)
-            runOnUiThread {
-                Toast.makeText(
-                    this,
-                    getString(R.string.read_failed),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }.also {
-            runOnUiThread { disableReaderMode() }
+        hceController = HceController(this, myComponentName, nfcAdapter)
+        readerManager = FelicaReaderManager(nfcAdapter) { result ->
+            runCatching { result.getOrThrow() }
+                .onSuccess { handleCardDump(it) }
+                .onFailure { handleReadError(it) }
+            runOnUiThread { readerManager.disable(this) }
         }
     }
 
-    private fun setIDm(idm: String): Boolean {
-        nfcFCardEmulation?.disableService(this)
-        val resultIdm = nfcFCardEmulation?.setNfcid2ForService(myComponentName, idm)
-        nfcFCardEmulation?.enableService(this, myComponentName)
-        return resultIdm == true
+    private fun handleCardDump(dump: org.soralis.hce_fcf.model.CardDump) {
+        CardConfigStore.saveCardDump(this, dump)
+        val systemCodes = dump.systems.map { it.systemCode }
+        val normalizedIdm = CardConfigStore.normalizeIdm(dump.idm) ?: dump.idm
+        CardConfigStore.saveActiveCard(this, ActiveCard(normalizedIdm, systemCodes))
+        runOnUiThread {
+            editTextIDm.setText(normalizedIdm)
+            editTextSys.setText(systemCodes.joinToString(","))
+            hceController.setIdm(normalizedIdm)
+            hceController.registerSystemCodes(systemCodes)
+            addCard(
+                Card(
+                    getString(R.string.card_from_read),
+                    normalizedIdm,
+                    systemCodes.joinToString(",")
+                )
+            )
+            Toast.makeText(
+                this,
+                getString(R.string.read_success, normalizedIdm, systemCodes.joinToString(",")),
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
-    private fun registerSystemCodes(systemCodes: List<String>): Boolean {
-        if (systemCodes.isEmpty()) return false
-        nfcFCardEmulation?.disableService(this)
-        val resultSys =
-            nfcFCardEmulation?.registerSystemCodeForService(myComponentName, systemCodes.first())
-        nfcFCardEmulation?.enableService(this, myComponentName)
-        return resultSys == true
+    private fun handleReadError(e: Throwable) {
+        Log.e("FCFEmulator", "Failed to read card", e)
+        runOnUiThread {
+            Toast.makeText(
+                this,
+                getString(R.string.read_failed),
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun addCard(card: Card) {
@@ -300,26 +282,26 @@ class MainActivity : AppCompatActivity() {
         activeCard?.let {
             editTextIDm.setText(it.idm)
             editTextSys.setText(it.systemCodes.joinToString(","))
-            setIDm(it.idm)
+            hceController.setIdm(it.idm)
         }
 
-        val orgSys = nfcFCardEmulation?.getSystemCodeForService(myComponentName)
+        val orgSys = hceController.currentSystemCode()
 
-        if (registerSystemCodes(listOf("1234"))) {
+        if (hceController.registerSystemCodes(listOf("1234"))) {
             findViewById<TextView>(R.id.textViewNoticeUnUnlocked).visibility = View.INVISIBLE
         }
 
         when {
-            !orgSys.isNullOrEmpty() -> registerSystemCodes(listOf(orgSys))
-            activeCard != null -> registerSystemCodes(activeCard.systemCodes)
+            !orgSys.isNullOrEmpty() -> hceController.registerSystemCodes(listOf(orgSys))
+            activeCard != null -> hceController.registerSystemCodes(activeCard.systemCodes)
         }
 
-        nfcFCardEmulation?.enableService(this, myComponentName)
+        hceController.enable()
     }
 
     override fun onPause() {
         super.onPause()
-        nfcFCardEmulation?.disableService(this)
+        hceController.disable()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -340,10 +322,6 @@ class MainActivity : AppCompatActivity() {
 
         editTextIDm.setText(idm)
         editTextSys.setText(sys)
-    }
-
-    private fun ByteArray.toHexString(): String {
-        return joinToString("") { "%02X".format(it) }
     }
 
     private fun showLastDumpBlocks() {
