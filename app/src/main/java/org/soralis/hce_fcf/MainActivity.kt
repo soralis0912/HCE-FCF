@@ -10,19 +10,15 @@ import android.nfc.cardemulation.NfcFCardEmulation
 import android.os.Bundle
 import android.util.Log
 import android.view.View
-import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
-import com.google.gson.Gson
-import com.google.gson.JsonSyntaxException
-import com.google.gson.reflect.TypeToken
 import java.io.File
-import java.io.IOException
-
-internal data class Card(val name: String, val idm: String, val sys: String)
-
+import org.soralis.hce_fcf.data.CardsRepository
+import org.soralis.hce_fcf.data.FelicaReader
+import org.soralis.hce_fcf.model.Card
+import org.soralis.hce_fcf.ui.CardTableRenderer
 
 class MainActivity : AppCompatActivity() {
     private var nfcAdapter: NfcAdapter? = null
@@ -34,8 +30,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tableLayoutCard: TableLayout
 
-    private val gson = Gson()
-    private var cards = mutableListOf<Card>()
+    private lateinit var cardsRepo: CardsRepository
+    private lateinit var cardRenderer: CardTableRenderer
 
     private val jsonPath = "cards.json"
     private lateinit var jsonFile: File
@@ -147,9 +143,25 @@ class MainActivity : AppCompatActivity() {
         }
 
         jsonFile = File(filesDir, jsonPath)
-
-        loadCards()
-        drawCards()
+        cardsRepo = CardsRepository(jsonFile)
+        cardRenderer = CardTableRenderer(
+            context = this,
+            tableLayout = tableLayoutCard,
+            inflater = layoutInflater,
+            onSelect = { card ->
+                editTextIDm.setText(card.idm)
+                editTextSys.setText(card.sys)
+            },
+            onDelete = { card ->
+                cardsRepo.delete(card)
+                renderCards()
+            },
+            untitledLabel = { index ->
+                if (index > 1) "${getString(R.string.untitled)} $index" else getString(R.string.untitled)
+            }
+        )
+        cardsRepo.load()
+        renderCards()
 
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION_NFCF)) {
             Log.e("FCFEmulator", "HCE-F is not supported")
@@ -273,80 +285,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addCard(card: Card) {
-        cards.add(card)
-        saveCards()
-        drawCards()
+        cardsRepo.add(card)
+        renderCards()
     }
 
-    private fun saveCards() {
-        try {
-            jsonFile.writeText(gson.toJson(cards).toString())
-        } catch (e: IOException) {
-            Log.e("Error", "Save File Write Error")
-        }
-    }
-
-    private fun loadCards() {
-        val mutableListCard = object : TypeToken<MutableList<Card>>() {}.type
-        try {
-            val jsonCards = gson.fromJson<MutableList<Card>>(jsonFile.readText(), mutableListCard)
-            if (jsonCards != null) {
-                cards = jsonCards
-            }
-        } catch (e: IOException) {
-            Log.e("Error", "Save File Read Error")
-        } catch (e: JsonSyntaxException) {
-            Log.e("Error", "Save File Syntax Error")
-        }
-    }
-
-    private fun drawCards() {
-        tableLayoutCard.removeAllViews()
-
-        var i = 1
-
-        for (card in cards) {
-            val tableRowCard = layoutInflater.inflate(R.layout.table_row_card, null)
-
-            var name = card.name
-
-            if (name == "") {
-                name = getString(R.string.untitled)
-                if (i > 1) {
-                    name += " $i"
-                }
-                i++
-            }
-
-            tableRowCard.findViewById<TextView>(R.id.card_name).text = name
-            tableRowCard.findViewById<TextView>(R.id.card_idm).text = card.idm
-            tableRowCard.findViewById<TextView>(R.id.card_sys).text = card.sys
-            tableRowCard.findViewById<ImageButton>(R.id.card_delete)
-                .setOnClickListener {
-                    AlertDialog.Builder(this).apply {
-                        setTitle("Confirm")
-                        setMessage("delete card?")
-                        setPositiveButton("OK") { _, _ ->
-                            cards.remove(card)
-                            saveCards()
-                            drawCards()
-                        }
-                        setNegativeButton("NO") { _, _ -> }
-                    }.show()
-                }
-            tableRowCard.setOnClickListener {
-                editTextIDm.setText(card.idm)
-                editTextSys.setText(card.sys)
-            }
-
-            tableLayoutCard.addView(
-                tableRowCard,
-                TableLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
+    private fun renderCards() {
+        cardRenderer.render(cardsRepo.all())
     }
 
     override fun onResume() {

@@ -2,6 +2,7 @@ package org.soralis.hce_fcf
 
 import android.content.Context
 import com.google.gson.Gson
+import org.soralis.hce_fcf.model.CardDump
 import java.io.File
 
 data class ActiveCard(val idm: String, val systemCodes: List<String>)

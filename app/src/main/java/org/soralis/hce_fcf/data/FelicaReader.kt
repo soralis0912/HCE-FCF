@@ -1,18 +1,19 @@
-package org.soralis.hce_fcf
+package org.soralis.hce_fcf.data
 
 import android.nfc.Tag
 import android.nfc.tech.NfcF
 import android.util.Log
 import java.io.IOException
 import kotlin.math.min
-
-data class BlockDump(val blockNumber: Int, val dataHex: String)
-data class ServiceDump(val serviceCode: String, val blocks: List<BlockDump>)
-data class SystemDump(val systemCode: String, val services: List<ServiceDump>)
-data class CardDump(val idm: String, val pmm: String, val systems: List<SystemDump>)
+import org.soralis.hce_fcf.model.BlockDump
+import org.soralis.hce_fcf.model.CardDump
+import org.soralis.hce_fcf.model.ServiceDump
+import org.soralis.hce_fcf.model.SystemDump
+import org.soralis.hce_fcf.toHexString
 
 class FelicaReader(private val tag: Tag) {
-    private val nfcF: NfcF = NfcF.get(tag) ?: throw IllegalStateException("NFC-F is not supported on this tag")
+    private val nfcF: NfcF =
+        NfcF.get(tag) ?: throw IllegalStateException("NFC-F is not supported on this tag")
 
     private val logTag = "FelicaReader"
     private val readMaxBlocks = 4
